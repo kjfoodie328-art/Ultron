@@ -1,0 +1,56 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;font-family:sans-serif;color:#fff}
+body{margin:0;height:100vh;background:radial-gradient(circle at 70% 15%,#6b3fa0,#1a0f28 45%,#09060e)}
+section{display:none;height:100vh;padding:18px;flex-direction:column;gap:12px}section.on{display:flex}
+button,input,.c{background:#ffffff14;border:1px solid #ffffff30;border-radius:18px;padding:12px 16px;font-size:15px}
+.p{background:#a970f0}.row{display:flex;gap:8px;align-items:center}.sp{justify-content:space-between}
+.card{flex:1;height:110px;text-align:left}h1{font-weight:400;margin:6px 0}
+.list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.me{align-self:flex-end}.m{max-width:80%;white-space:pre-wrap}
+#orb{width:220px;height:220px;flex:none;margin:30px auto;border-radius:50%;background:radial-gradient(circle,#2a1245 35%,#b57bff 68%,transparent 72%);filter:blur(3px);animation:o 3s infinite alternate}
+@keyframes o{to{transform:scale(1.12) rotate(40deg);border-radius:46% 54% 50% 50%}}
+#say{text-align:center;font-size:20px;flex:1;overflow:auto}input{flex:1;min-width:0}
+</style>
+<section id=home class=on>
+<div class="row sp"><button onclick=setup()>⚙ Key</button><button id=lang onclick=swap()></button></div>
+<h1>Hello 👋<br>Make anything you.</h1>
+<div class=row><button class=p onclick="go('chat')">Start Chat</button><button onclick=voice()>🎙</button><button onclick="go('chat')">✎</button><button onclick=hands()>∞</button></div>
+<div class=row><button class=card onclick=soon()>🖼<br><br>Generating Image</button><button class=card onclick=soon()>🎬<br><br>Creating Video</button></div>
+<div class="row sp"><b>Chat History</b><button onclick=wipe()>Clear</button></div><div class=list id=hist></div></section>
+<section id=voice><div class="row sp"><button onclick=home()>‹</button><b>Jarvis</b><button onclick=hands()>∞</button></div>
+<p id=state style=text-align:center></p><div id=orb></div><div id=say></div>
+<div class="row sp"><button onclick=voice()>↻</button><button class=p onclick=voice()>🎙</button><button onclick=home()>✕</button></div></section>
+<section id=chat><div class="row sp"><button onclick=home()>‹</button><b>Chat Bot</b><button onclick=voice()>☰</button></div><div class=list id=msgs></div>
+<div class=row><input id=q placeholder="Ask AI anything..."><button onclick=voice()>🎙</button><button class=p onclick=send()>➤</button></div></section>
+<script>
+let H=JSON.parse(localStorage.h||'[]'),L=localStorage.l||'ta-IN',free=false,busy=false;
+const $=i=>document.getElementById(i);
+function go(s){document.querySelectorAll('section').forEach(e=>e.className=e.id==s?'on':'');draw()}
+function home(){free=false;Phone.stop();go('home')}
+function add(box,text,cls){const d=document.createElement('div');d.className='c m '+(cls||'');d.textContent=text;$(box).appendChild(d);d.scrollIntoView(false)}
+function draw(){$('lang').textContent=L=='ta-IN'?'தமிழ்':'English';$('msgs').innerHTML=$('hist').innerHTML='';H.forEach(m=>add('msgs',m.t,m.r=='user'?'me':''));H.filter(m=>m.r=='user').slice(-8).reverse().forEach(m=>add('hist',m.t))}
+function swap(){L=localStorage.l=L=='ta-IN'?'en-IN':'ta-IN';draw()}
+function setup(){const s=document.createElement('input');s.type='password';s.style.flex='none';s.placeholder='Paste new Gemini key, then press Enter';s.onchange=()=>{localStorage.k=s.value.trim();s.remove()};$('home').prepend(s)}
+function soon(){add('hist','Image and video creation are not in this version yet.')}
+function wipe(){H=[];localStorage.removeItem('h');draw()}
+function voice(){go('voice');$('state').textContent=free?'Hands-free: say Jarvis':"I'm listening...";Phone.listen(L)}
+function hands(){free=!free;voice()}
+function heard(t){if(free&&!/jarvis|ஜார்விஸ்/i.test(t)){setTimeout(()=>free&&Phone.listen(L),600);return}if(!t){$('state').textContent='Tap the mic to speak';return}$('say').textContent=t;ask(t,true)}
+function spoken(){if(free)Phone.listen(L)}
+function send(){const t=$('q').value.trim();if(t){$('q').value='';ask(t,false)}}
+async function ask(t,aloud){
+ if(busy)return;busy=true;H.push({r:'user',t});draw();$('state').textContent='Thinking...';let out,fail=false;
+ try{
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':localStorage.k||''},body:JSON.stringify({
+   system_instruction:{parts:[{text:'You are Jarvis, a concise voice assistant. Reply in the user language, Tamil or English or any other. Return JSON {"reply":string,"action":"none"|"open"|"call","arg":string}. For open, arg is the app name in English. For call, arg is the contact name as likely saved, or a number. Use an action only when the latest message asks for it.'}]},
+   contents:H.slice(-40).map(m=>({role:m.r,parts:[{text:m.t}]})),generationConfig:{responseMimeType:'application/json'}})});
+  const d=await res.json();if(!res.ok)throw Error(d.error.message);
+  const j=JSON.parse(d.candidates[0].content.parts.map(p=>p.text||'').join(''));out=j.reply;
+  if(j.action=='open'||j.action=='call'){const r=j.action=='open'?Phone.openApp(j.arg):Phone.call(j.arg);if(r!='ok')out=r}
+  H.push({r:'model',t:out});localStorage.h=JSON.stringify(H.slice(-500));
+ }catch(e){fail=true;out='Error: '+e.message+(localStorage.k?'':' (add your key with ⚙ Key)');H.pop()}
+ busy=false;draw();if(fail)add('msgs',out);$('say').textContent=out;$('state').textContent='Jarvis';if(aloud)Phone.speak(out,/[\u0B80-\u0BFF]/.test(out)?'ta-IN':'en-IN')
+}
+draw()
+</script>
